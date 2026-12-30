@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('个人信息')}"></head>
+<body>
+  <nav th:replace="~{fragments/layout :: navbar('profile')}"></nav>
+  <main class="container py-4" style="max-width: 640px">
+    <h4 class="mb-3">个人信息</h4>
+    <div id="globalAlert" class="alert d-none"></div>
+    <div class="card p-4">
+      <form id="profileForm" novalidate>
+        <div class="mb-3">
+          <label class="form-label">登录账号</label>
+          <input type="text" id="username" class="form-control" disabled>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">角色</label>
+          <input type="text" id="role" class="form-control" disabled>
+        </div>
+        <div class="mb-3">
+          <label for="realName" class="form-label required">真实姓名</label>
+          <input type="text" id="realName" class="form-control" maxlength="32" required>
+        </div>
+        <div class="mb-3">
+          <label for="phone" class="form-label">联系电话</label>
+          <input type="text" id="phone" class="form-control" maxlength="20">
+        </div>
+        <div class="mb-3">
+          <label class="form-label">注册时间</label>
+          <input type="text" id="createTime" class="form-control" disabled>
+        </div>
+        <button type="submit" class="btn btn-primary">保存修改</button>
+      </form>
+    </div>
+  </main>
+  <div th:replace="~{fragments/layout :: scripts}"></div>
+  <script>
+    (async function () {
+      const res = await LabReserve.api('/user/info');
+      if (res.code !== 0) { LabReserve.showAlert(res.msg); return; }
+      const u = res.data;
+      document.getElementById('username').value = u.username;
+      document.getElementById('role').value = u.role === 1 ? '管理员' : '学生';
+      document.getElementById('realName').value = u.realName || '';
+      document.getElementById('phone').value = u.phone || '';
+      document.getElementById('createTime').value = LabReserve.fmtDateTime(u.createTime);
+    })();
+    document.getElementById('profileForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      LabReserve.clearAlert();
+      const realName = document.getElementById('realName').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      if (!realName) { LabReserve.showAlert('请填写真实姓名'); return; }
+      const res = await LabReserve.api('/user/update', { method: 'POST', body: { realName, phone } });
+      LabReserve.showAlert(res.code === 0 ? '个人信息已更新' : `[${res.code}] ${res.msg}`, res.code === 0 ? 'success' : 'danger');
+      if (res.code === 0) location.reload();
+    });
+  </script>
+</body>
+</html>

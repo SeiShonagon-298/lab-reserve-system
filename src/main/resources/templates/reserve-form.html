@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('预约申请')}"></head>
+<body>
+  <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+  <main class="container py-4" style="max-width: 860px">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h4 class="mb-0">提交预约申请</h4>
+      <a href="/reserve/my/page" class="btn btn-outline-secondary btn-sm">查看我的预约</a>
+    </div>
+    <div id="globalAlert" class="alert d-none"></div>
+    <div class="card p-4">
+      <form id="reserveForm" novalidate>
+        <div class="mb-3">
+          <label for="labId" class="form-label required">选择实验室</label>
+          <select id="labId" class="form-select" required></select>
+          <div class="form-text">仅显示启用状态的实验室；时段区间为左闭右开，首尾相接不算冲突。</div>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="date" class="form-label required">预约日期</label>
+            <input type="date" id="date" class="form-control" required>
+          </div>
+          <div class="col-md-4">
+            <label for="startTime" class="form-label required">开始时间</label>
+            <input type="time" id="startTime" class="form-control" required>
+          </div>
+          <div class="col-md-4">
+            <label for="endTime" class="form-label required">结束时间</label>
+            <input type="time" id="endTime" class="form-control" required>
+          </div>
+        </div>
+        <div class="form-check mt-2 mb-3">
+          <input class="form-check-input" type="checkbox" id="nextDay">
+          <label class="form-check-label small text-muted" for="nextDay">结束时间为次日（支持跨天预约，单次不超过 12 小时）</label>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">该实验室当日已占用时段</label>
+          <div id="occupiedBox" class="p-2 border rounded bg-light small text-muted">请选择实验室与日期</div>
+        </div>
+        <div class="mb-4">
+          <label for="reason" class="form-label required">使用用途与人数说明</label>
+          <textarea id="reason" class="form-control" rows="3" maxlength="255" placeholder="例如：软件工程课程实训，38 人" required></textarea>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-primary">提交申请</button>
+          <a href="/labs" class="btn btn-outline-secondary">返回实验室列表</a>
+        </div>
+      </form>
+    </div>
+  </main>
+  <div th:replace="~{fragments/layout :: scripts}"></div>
+  <script>
+    const presetLabId = '[[${labId}]]';
+    let occupied = [];
+
+    function todayStr() {
+      const d = new Date();
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+
+    async function loadLabs() {
+      const res = await LabReserve.api('/lab/list?page=1&size=100');
+      if (res.code !== 0) { LabReserve.showAlert(res.msg); return; }
+      const labs = (res.data.records || []).filter(l => l.status === 1);
+      const sel = document.getElementById('labId');
+      sel.innerHTML = labs.map(l => `<option value="${l.id}">${LabReserve.escapeHtml(l.labName)}（${LabReserve.escapeHtml(l.location)}）</option>`).join('');
+      if (presetLabId && labs.some(l => String(l.id) === presetLabId)) sel.value = presetLabId;
+      await loadOccupied();
+    }
+
+    async function loadOccupied() {
+      const labId = document.getElementById('labId').value;
+      const date = document.getElementById('date').value;
+      const box = document.getElementById('occupiedBox');
+      if (!labId || !date) { box.textContent = '请选择实验室与日期'; occupied = []; return; }
+      const res = await LabReserve.api(`/reserve/occupied?labId=${labId}&date=${date}`);
+      if (res.code !== 0) { LabReserve.showAlert(res.msg); return; }
+      occupied = res.data || [];
+      if (occupied.length === 0) {
+        box.innerHTML = '<span class="text-success">该日暂无占用时段</span>';
+      } else {
+        box.innerHTML = occupied.map(o =>
+          `<span class="slot-pill">${LabReserve.fmtDateTime(o.startTime).slice(11)} — ${LabReserve.fmtDateTime(o.endTime).slice(11)}（${LabReserve.statusText(o.auditStatus, false)}）</span>`
+        ).join('');
+      }
+    }
+
+    function combineDateTime(date, time) { return date + ' ' + time; }
+
+    document.getElementById('reserveForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      LabReserve.clearAlert();
+      const labId = Number(document.getElementById('labId').value);
+      const date = document.getElementById('date').value;
+      const st = document.getElementById('startTime').value;
+      const et = document.getElementById('endTime').value;
+      const nextDay = document.getElementById('nextDay').checked;
+      const reason = document.getElementById('reason').value.trim();
+      if (!labId || !date || !st || !et || !reason) { LabReserve.showAlert('请完整填写实验室、日期、起止时间和使用用途'); return; }
+      const start = new Date(combineDateTime(date, st).replace(' ', 'T'));
+      const end = new Date(combineDateTime(nextDay ? addDays(date, 1) : date, et).replace(' ', 'T'));
+      const hours = (end - start) / 3600000;
+      if (hours <= 0) { LabReserve.showAlert('结束时间须晚于开始时间，跨天请勾选“结束时间为次日”'); return; }
+      if (hours > 12) { LabReserve.showAlert('单次预约时长不能超过 12 小时'); return; }
+      if (start.getTime() < Date.now()) { LabReserve.showAlert('开始时间不能早于当前时间'); return; }
+
+      // 与占用图口径一致的前端预校验（左闭右开）
+      for (const o of occupied) {
+        const os = new Date(LabReserve.fmtDateTime(o.startTime).replace(/-/g, '/')).getTime();
+        const oe = new Date(LabReserve.fmtDateTime(o.endTime).replace(/-/g, '/')).getTime();
+        if (start.getTime() < oe && end.getTime() > os) {
+          LabReserve.showAlert(`该时段已被预约：${LabReserve.fmtDateTime(o.startTime)} — ${LabReserve.fmtDateTime(o.endTime)}`);
+          return;
+        }
+      }
+
+      const res = await LabReserve.api('/reserve/add', {
+        method: 'POST',
+        body: {
+          labId,
+          startTime: combineDateTime(date, st),
+          endTime: combineDateTime(nextDay ? addDays(date, 1) : date, et),
+          reason
+        }
+      });
+      if (res.code === 0) {
+        LabReserve.showAlert('预约申请已提交，等待管理员审核', 'success');
+        setTimeout(() => location.href = '/reserve/my/page', 900);
+      } else {
+        let msg = `[${res.code}] ${res.msg}`;
+        if (res.data && res.data.startTime) {
+          msg += `：${LabReserve.fmtDateTime(res.data.startTime)} — ${LabReserve.fmtDateTime(res.data.endTime)}`;
+        }
+        LabReserve.showAlert(msg);
+        await loadOccupied();
+      }
+    });
+
+    function addDays(dateStr, n) {
+      const d = new Date(dateStr + 'T00:00:00');
+      d.setDate(d.getDate() + n);
+      const p = x => String(x).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+
+    document.getElementById('date').value = todayStr();
+    document.getElementById('labId').addEventListener('change', loadOccupied);
+    document.getElementById('date').addEventListener('change', loadOccupied);
+    loadLabs();
+  </script>
+</body>
+</html>

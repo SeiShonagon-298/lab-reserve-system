@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('我的预约')}"></head>
+<body>
+  <nav th:replace="~{fragments/layout :: navbar('my')}"></nav>
+  <main class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h4 class="mb-0">我的预约</h4>
+      <a href="/reserve/form" class="btn btn-primary btn-sm">新建预约</a>
+    </div>
+    <div id="globalAlert" class="alert d-none"></div>
+    <div class="card">
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>编号</th><th>实验室</th><th>位置</th><th>开始时间</th><th>结束时间</th>
+              <th>使用用途</th><th>状态</th><th>审批备注</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="card-body"><div id="pager"></div></div>
+    </div>
+  </main>
+  <div th:replace="~{fragments/layout :: scripts}"></div>
+  <script>
+    async function load(page) {
+      const res = await LabReserve.api(`/reserve/my?page=${page}&size=10`);
+      if (res.code !== 0) { LabReserve.showAlert(res.msg); return; }
+      const rows = (res.data.records || []);
+      const tbody = document.getElementById('tbody');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">暂无预约记录</td></tr>';
+      } else {
+        tbody.innerHTML = rows.map(r => `<tr>
+          <td>#${r.id}</td>
+          <td>${LabReserve.escapeHtml(r.labName || '')}</td>
+          <td>${LabReserve.escapeHtml(r.location || '')}</td>
+          <td>${LabReserve.fmtDateTime(r.startTime)}</td>
+          <td>${LabReserve.fmtDateTime(r.endTime)}</td>
+          <td>${LabReserve.escapeHtml(r.reason || '')}</td>
+          <td>${LabReserve.statusBadge(r.auditStatus, r.expired)}</td>
+          <td>${LabReserve.escapeHtml(r.remark || '')}</td>
+          <td>${r.canCancel ? `<button class="btn btn-sm btn-outline-danger cancel-btn" data-id="${r.id}">取消预约</button>` : '<span class="text-muted small">—</span>'}</td>
+        </tr>`).join('');
+        tbody.querySelectorAll('.cancel-btn').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            if (!confirm('确定取消该预约？取消后时段将立即释放。')) return;
+            LabReserve.clearAlert();
+            const r = await LabReserve.api('/reserve/cancel/' + btn.dataset.id, { method: 'POST' });
+            if (r.code === 0) { LabReserve.showAlert('预约已取消，时段已释放', 'success'); load(page); }
+            else LabReserve.showAlert(`[${r.code}] ${r.msg}`);
+          });
+        });
+      }
+      LabReserve.renderPager('pager', res.data, load);
+    }
+    load(1);
+  </script>
+</body>
+</html>

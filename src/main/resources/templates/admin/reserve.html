@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('预约审核')}"></head>
+<body>
+  <nav th:replace="~{fragments/layout :: navbar('adminReserve')}"></nav>
+  <main class="container-fluid py-4" style="max-width: 1280px">
+    <h4 class="mb-3">预约审核</h4>
+    <div id="globalAlert" class="alert d-none"></div>
+    <div class="card">
+      <div class="card-body border-bottom d-flex flex-wrap gap-2 align-items-center">
+        <select id="labFilter" class="form-select form-select-sm" style="width:200px"><option value="">全部实验室</option></select>
+        <select id="statusFilter" class="form-select form-select-sm" style="width:130px">
+          <option value="">全部状态</option>
+          <option value="0">待审核</option><option value="1">已通过</option>
+          <option value="2">已驳回</option><option value="3">已取消</option><option value="4">已完成</option>
+        </select>
+        <input type="date" id="startDate" class="form-control form-control-sm" style="width:150px">
+        <span class="small text-muted">至</span>
+        <input type="date" id="endDate" class="form-control form-control-sm" style="width:150px">
+        <button id="searchBtn" class="btn btn-outline-primary btn-sm ms-auto">查询</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="table-light">
+            <tr><th>编号</th><th>学生</th><th>实验室</th><th>开始时间</th><th>结束时间</th>
+              <th>用途</th><th>状态</th><th>备注</th><th>操作</th></tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="card-body"><div id="pager"></div></div>
+    </div>
+  </main>
+
+  <!-- 驳回备注弹窗 -->
+  <div class="modal fade" id="rejectModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">驳回预约</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <input type="hidden" id="rejectId">
+          <label for="rejectRemark" class="form-label small required">驳回原因（必填）</label>
+          <textarea id="rejectRemark" class="form-control" rows="3" maxlength="255" placeholder="请填写驳回原因"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+          <button type="button" id="confirmRejectBtn" class="btn btn-danger btn-sm">确认驳回</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div th:replace="~{fragments/layout :: scripts}"></div>
+  <script>
+    const rejectModal = new bootstrap.Modal(document.getElementById('rejectModal'));
+    let currentPage = 1;
+
+    async function initLabs() {
+      const res = await LabReserve.api('/lab/list?page=1&size=100&showDeleted=true');
+      if (res.code === 0) {
+        document.getElementById('labFilter').innerHTML = '<option value="">全部实验室</option>' +
+          (res.data.records || []).map(l => `<option value="${l.id}">${LabReserve.escapeHtml(l.labName)}${l.deleted === 1 ? '（已删除）' : ''}</option>`).join('');
+      }
+    }
+
+    async function load(page) {
+      currentPage = page;
+      const params = new URLSearchParams({ page, size: 10 });
+      const labId = document.getElementById('labFilter').value;
+      const status = document.getElementById('statusFilter').value;
+      const sd = document.getElementById('startDate').value;
+      const ed = document.getElementById('endDate').value;
+      if (labId) params.set('labId', labId);
+      if (status) params.set('auditStatus', status);
+      if (sd) params.set('startDate', sd);
+      if (ed) params.set('endDate', ed);
+      const res = await LabReserve.api('/admin/reserve/list?' + params.toString());
+      if (res.code !== 0) { LabReserve.showAlert(res.msg); return; }
+      const rows = res.data.records || [];
+      const tbody = document.getElementById('tbody');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">暂无预约记录</td></tr>';
+      } else {
+        tbody.innerHTML = rows.map(r => `<tr>
+          <td>#${r.id}</td>
+          <td>${LabReserve.escapeHtml(r.realName || r.username || '')}<br><small class="text-muted">${LabReserve.escapeHtml(r.username || '')}</small></td>
+          <td>${LabReserve.escapeHtml(r.labName || '')}</td>
+          <td>${LabReserve.fmtDateTime(r.startTime)}</td>
+          <td>${LabReserve.fmtDateTime(r.endTime)}</td>
+          <td>${LabReserve.escapeHtml(r.reason || '')}</td>
+          <td>${LabReserve.statusBadge(r.auditStatus, r.expired)}</td>
+          <td>${LabReserve.escapeHtml(r.remark || '')}</td>
+          <td class="text-nowrap">${r.canAudit
+            ? `<button class="btn btn-sm btn-success approve-btn" data-id="${r.id}">通过</button>
+               <button class="btn btn-sm btn-outline-danger reject-btn" data-id="${r.id}">驳回</button>`
+            : '<span class="text-muted small">—</span>'}</td>
+        </tr>`).join('');
+        tbody.querySelectorAll('.approve-btn').forEach(btn => btn.addEventListener('click', () => audit(btn.dataset.id, 1, '')));
+        tbody.querySelectorAll('.reject-btn').forEach(btn => btn.addEventListener('click', () => {
+          document.getElementById('rejectId').value = btn.dataset.id;
+          document.getElementById('rejectRemark').value = '';
+          rejectModal.show();
+        }));
+      }
+      LabReserve.renderPager('pager', res.data, load);
+    }
+
+    async function audit(id, auditStatus, remark) {
+      LabReserve.clearAlert();
+      const res = await LabReserve.api('/admin/reserve/audit', { method: 'POST', body: { id: Number(id), auditStatus, remark } });
+      if (res.code === 0) { LabReserve.showAlert('审核完成', 'success'); load(currentPage); }
+      else LabReserve.showAlert(`[${res.code}] ${res.msg}`);
+    }
+
+    document.getElementById('confirmRejectBtn').addEventListener('click', function () {
+      const remark = document.getElementById('rejectRemark').value.trim();
+      if (!remark) { LabReserve.showAlert('驳回时必须填写原因'); return; }
+      rejectModal.hide();
+      audit(document.getElementById('rejectId').value, 2, remark);
+    });
+    document.getElementById('searchBtn').addEventListener('click', () => load(1));
+    initLabs();
+    load(1);
+  </script>
+</body>
+</html>

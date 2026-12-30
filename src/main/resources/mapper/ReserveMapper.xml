@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.labreserve.mapper.ReserveMapper">
+
+    <sql id="conflictStatus">
+        (r.audit_status = 1 OR (r.audit_status = 0 AND r.end_time &gt; #{now}))
+    </sql>
+
+    <sql id="viewSelect">
+        SELECT r.id, r.user_id, u.username, u.real_name,
+               r.lab_id, l.lab_name, l.location,
+               r.start_time, r.end_time, r.reason, r.audit_status,
+               r.remark, r.create_time
+        FROM reserve r
+        LEFT JOIN user u ON u.id = r.user_id
+        LEFT JOIN lab l ON l.id = r.lab_id
+    </sql>
+
+    <!-- 左闭右开：[newStart, newEnd) 与 [oldStart, oldEnd) 重叠 <=> newStart < oldEnd AND newEnd > oldStart -->
+    <select id="findConflicts" resultType="com.campus.labreserve.entity.Reserve">
+        SELECT r.*
+        FROM reserve r
+        WHERE r.lab_id = #{labId}
+          AND r.start_time &lt; #{endTime}
+          AND r.end_time &gt; #{startTime}
+          AND <include refid="conflictStatus"/>
+        ORDER BY r.start_time
+    </select>
+
+    <!-- 占用时段：与目标日窗口存在重叠，不能只判断开始时间落在当日（跨天预约） -->
+    <select id="findOccupied" resultType="com.campus.labreserve.entity.vo.OccupiedVO">
+        SELECT r.id AS reserveId, r.start_time, r.end_time, r.audit_status
+        FROM reserve r
+        WHERE r.lab_id = #{labId}
+          AND r.start_time &lt; #{windowEnd}
+          AND r.end_time &gt; #{windowStart}
+          AND <include refid="conflictStatus"/>
+        ORDER BY r.start_time
+    </select>
+
+    <select id="countActiveApproved" resultType="long">
+        SELECT COUNT(1) FROM reserve r
+        WHERE r.lab_id = #{labId}
+          AND r.audit_status = 1
+          AND r.end_time &gt; #{now}
+    </select>
+
+    <select id="countActivePending" resultType="long">
+        SELECT COUNT(1) FROM reserve r
+        WHERE r.lab_id = #{labId}
+          AND r.audit_status = 0
+          AND r.end_time &gt; #{now}
+    </select>
+
+    <select id="selectViews" resultType="com.campus.labreserve.entity.vo.ReserveVO">
+        <include refid="viewSelect"/>
+        <where>
+            <if test="userId != null">AND r.user_id = #{userId}</if>
+            <if test="labId != null">AND r.lab_id = #{labId}</if>
+            <if test="auditStatus != null">AND r.audit_status = #{auditStatus}</if>
+            <if test="onlyCounted">AND r.audit_status IN (1, 4)</if>
+            <if test="startDate != null">AND r.start_time &gt;= #{startDate}</if>
+            <if test="endDate != null">AND r.start_time &lt; #{endDate}</if>
+        </where>
+        ORDER BY r.create_time DESC, r.id DESC
+    </select>
+
+    <select id="selectStatRows" resultType="com.campus.labreserve.entity.vo.ReserveVO">
+        <include refid="viewSelect"/>
+        <where>
+            r.audit_status IN (1, 4)
+            <if test="startDate != null">AND r.start_time &gt;= #{startDate}</if>
+            <if test="endDate != null">AND r.start_time &lt; #{endDate}</if>
+            <if test="labId != null">AND r.lab_id = #{labId}</if>
+        </where>
+        ORDER BY r.start_time ASC, r.id ASC
+    </select>
+</mapper>

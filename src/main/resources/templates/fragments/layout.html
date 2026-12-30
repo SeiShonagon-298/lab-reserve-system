@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${title} + ' - 校园实验室预约管理系统'">校园实验室预约管理系统</title>
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<nav th:fragment="navbar(active)" class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+  <div class="container">
+    <a class="navbar-brand" href="/">校园实验室预约管理系统</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="mainNav">
+      <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+        <th:block th:if="${session.LOGIN_USER != null and session.LOGIN_USER.role == 1}">
+          <li class="nav-item"><a class="nav-link" th:classappend="${active == 'adminReserve'} ? 'active'" href="/admin/reserve">预约审核</a></li>
+          <li class="nav-item"><a class="nav-link" th:classappend="${active == 'adminLabs'} ? 'active'" href="/admin/labs">实验室管理</a></li>
+          <li class="nav-item"><a class="nav-link" th:classappend="${active == 'adminStat'} ? 'active'" href="/admin/stat/page">查询统计</a></li>
+          <li class="nav-item"><a class="nav-link" th:classappend="${active == 'adminUsers'} ? 'active'" href="/admin/users">用户管理</a></li>
+          <li class="nav-item"><a class="nav-link" th:classappend="${active == 'adminLogs'} ? 'active'" href="/admin/logs">操作日志</a></li>
+        </th:block>
+        <th:block th:if="${session.LOGIN_USER != null and session.LOGIN_USER.role == 0}">
+          <li class="nav-item"><a class="nav-link" th:classappend="${active == 'labs'} ? 'active'" href="/labs">实验室列表</a></li>
+          <li class="nav-item"><a class="nav-link" th:classappend="${active == 'my'} ? 'active'" href="/reserve/my/page">我的预约</a></li>
+        </th:block>
+      </ul>
+      <ul class="navbar-nav align-items-lg-center" th:if="${session.LOGIN_USER != null}">
+        <li class="nav-item me-lg-3">
+          <a class="nav-link" th:classappend="${active == 'profile'} ? 'active'" href="/user/profile">
+            <span th:text="${session.LOGIN_USER.realName ?: session.LOGIN_USER.username}">用户</span>
+            <span class="badge bg-light text-primary ms-1" th:text="${session.LOGIN_USER.role == 1 ? '管理员' : '学生'}">角色</span>
+          </a>
+        </li>
+        <li class="nav-item"><button type="button" id="logoutBtn" class="btn btn-outline-light btn-sm">退出登录</button></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<div th:fragment="scripts">
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const btn = document.getElementById('logoutBtn');
+      if (btn) {
+        btn.addEventListener('click', async function () {
+          await LabReserve.api('/logout', { method: 'POST' });
+          location.href = '/login';
+        });
+      }
+    });
+  </script>
+</div>
+</body>
+</html>

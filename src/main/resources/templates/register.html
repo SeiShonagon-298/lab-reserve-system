@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('学生注册')}"></head>
+<body class="d-flex flex-column">
+  <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+  <main class="container auth-wrap">
+    <div class="card p-4">
+      <h3 class="text-center mb-4">学生注册</h3>
+      <div id="globalAlert" class="alert alert-danger d-none"></div>
+      <div id="successAlert" class="alert alert-success d-none"></div>
+      <form id="registerForm" novalidate>
+        <div class="mb-3">
+          <label for="username" class="form-label required">登录账号</label>
+          <input type="text" class="form-control" id="username" placeholder="3—32 个字符" maxlength="32" required>
+        </div>
+        <div class="mb-3">
+          <label for="realName" class="form-label required">真实姓名</label>
+          <input type="text" class="form-control" id="realName" placeholder="请输入姓名" maxlength="32" required>
+        </div>
+        <div class="mb-3">
+          <label for="phone" class="form-label">联系电话</label>
+          <input type="text" class="form-control" id="phone" placeholder="选填" maxlength="20">
+        </div>
+        <div class="mb-3">
+          <label for="password" class="form-label required">密码</label>
+          <input type="password" class="form-control" id="password" placeholder="6—20 位" required>
+        </div>
+        <div class="mb-4">
+          <label for="confirmPassword" class="form-label required">确认密码</label>
+          <input type="password" class="form-control" id="confirmPassword" placeholder="再次输入密码" required>
+        </div>
+        <button type="submit" class="btn btn-primary w-100">注册</button>
+      </form>
+      <div class="text-center mt-3 small text-muted">
+        已有账号？<a href="/login">返回登录</a>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{fragments/layout :: scripts}"></div>
+  <script>
+    document.getElementById('registerForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      LabReserve.clearAlert();
+      const body = {
+        username: document.getElementById('username').value.trim(),
+        realName: document.getElementById('realName').value.trim(),
+        phone: document.getElementById('phone').value.trim(),
+        password: document.getElementById('password').value,
+        confirmPassword: document.getElementById('confirmPassword').value
+      };
+      if (!body.username || !body.realName) { LabReserve.showAlert('请填写账号和真实姓名'); return; }
+      if (body.password.length < 6 || body.password.length > 20) { LabReserve.showAlert('密码长度须为 6—20 位'); return; }
+      if (body.password !== body.confirmPassword) { LabReserve.showAlert('两次输入的密码不一致'); return; }
+      const res = await LabReserve.api('/register', { method: 'POST', body });
+      if (res.code === 0) {
+        document.getElementById('successAlert').textContent = '注册成功，正在跳转到登录页…';
+        document.getElementById('successAlert').classList.remove('d-none');
+        setTimeout(() => location.href = '/login', 800);
+      } else {
+        LabReserve.showAlert(`[${res.code}] ${res.msg}`);
+      }
+    });
+  </script>
+</body>
+</html>

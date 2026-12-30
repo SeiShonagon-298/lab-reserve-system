@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('操作日志')}"></head>
+<body>
+  <nav th:replace="~{fragments/layout :: navbar('adminLogs')}"></nav>
+  <main class="container-fluid py-4" style="max-width: 1100px">
+    <h4 class="mb-3">操作日志</h4>
+    <p class="small text-muted mb-3">按操作时间倒序展示，仅查看，不提供编辑入口。</p>
+    <div id="globalAlert" class="alert d-none"></div>
+    <div class="card">
+      <div class="card-body border-bottom d-flex flex-wrap gap-2 align-items-center">
+        <select id="userFilter" class="form-select form-select-sm" style="width:220px"><option value="">全部操作人</option></select>
+        <select id="typeFilter" class="form-select form-select-sm" style="width:180px">
+          <option value="">全部操作类型</option>
+          <option value="REGISTER">REGISTER 注册</option>
+          <option value="LOGIN">LOGIN 登录</option>
+          <option value="USER_UPDATE">USER_UPDATE 改资料</option>
+          <option value="USER_STATUS">USER_STATUS 账号状态</option>
+          <option value="LAB_ADD">LAB_ADD 新增实验室</option>
+          <option value="LAB_UPDATE">LAB_UPDATE 修改实验室</option>
+          <option value="LAB_STATUS">LAB_STATUS 启停实验室</option>
+          <option value="LAB_DELETE">LAB_DELETE 删除实验室</option>
+          <option value="RESERVE_ADD">RESERVE_ADD 提交预约</option>
+          <option value="RESERVE_CANCEL">RESERVE_CANCEL 取消预约</option>
+          <option value="RESERVE_AUDIT">RESERVE_AUDIT 审核预约</option>
+        </select>
+        <button id="searchBtn" class="btn btn-outline-primary btn-sm ms-auto">查询</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="table-light"><tr><th>编号</th><th>操作人编号</th><th>操作类型</th><th>内容摘要</th><th>操作时间</th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="card-body"><div id="pager"></div></div>
+    </div>
+  </main>
+  <div th:replace="~{fragments/layout :: scripts}"></div>
+  <script>
+    async function initUsers() {
+      const res = await LabReserve.api('/admin/user/list?page=1&size=100');
+      if (res.code === 0) {
+        document.getElementById('userFilter').innerHTML = '<option value="">全部操作人</option>' +
+          (res.data.records || []).map(u => `<option value="${u.id}">${u.id} - ${LabReserve.escapeHtml(u.username)}（${LabReserve.escapeHtml(u.realName || '')}）</option>`).join('');
+      }
+    }
+    async function load(page) {
+      const params = new URLSearchParams({ page: page || 1, size: 10 });
+      const userId = document.getElementById('userFilter').value;
+      const type = document.getElementById('typeFilter').value;
+      if (userId) params.set('userId', userId);
+      if (type) params.set('operateType', type);
+      const res = await LabReserve.api('/admin/log/list?' + params.toString());
+      if (res.code !== 0) { LabReserve.showAlert(res.msg); return; }
+      const rows = res.data.records || [];
+      document.getElementById('tbody').innerHTML = rows.length ? rows.map(l => `<tr>
+        <td>${l.id}</td><td>${l.userId}</td><td><span class="badge bg-light text-dark border">${LabReserve.escapeHtml(l.operateType)}</span></td>
+        <td>${LabReserve.escapeHtml(l.content || '')}</td><td>${LabReserve.fmtDateTime(l.createTime)}</td>
+      </tr>`).join('') : '<tr><td colspan="5" class="text-center text-muted py-4">暂无数据</td></tr>';
+      LabReserve.renderPager('pager', res.data, load);
+    }
+    document.getElementById('searchBtn').addEventListener('click', () => load(1));
+    initUsers();
+    load(1);
+  </script>
+</body>
+</html>

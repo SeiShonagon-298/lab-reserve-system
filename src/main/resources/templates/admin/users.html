@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('用户管理')}"></head>
+<body>
+  <nav th:replace="~{fragments/layout :: navbar('adminUsers')}"></nav>
+  <main class="container-fluid py-4" style="max-width: 1100px">
+    <h4 class="mb-3">用户管理</h4>
+    <div id="globalAlert" class="alert d-none"></div>
+    <div class="card">
+      <div class="card-body border-bottom d-flex flex-wrap gap-2 align-items-center">
+        <input type="text" id="keyword" class="form-control form-control-sm" style="width:200px" placeholder="账号或姓名">
+        <select id="roleFilter" class="form-select form-select-sm" style="width:130px">
+          <option value="">全部角色</option><option value="0">学生</option><option value="1">管理员</option>
+        </select>
+        <select id="statusFilter" class="form-select form-select-sm" style="width:130px">
+          <option value="">全部状态</option><option value="1">启用</option><option value="0">禁用</option>
+        </select>
+        <button id="searchBtn" class="btn btn-outline-primary btn-sm ms-auto">查询</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="table-light"><tr><th>编号</th><th>账号</th><th>姓名</th><th>电话</th><th>角色</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="card-body"><div id="pager"></div></div>
+    </div>
+  </main>
+  <div th:replace="~{fragments/layout :: scripts}"></div>
+  <script>
+    async function load(page) {
+      const params = new URLSearchParams({ page: page || 1, size: 10 });
+      const kw = document.getElementById('keyword').value.trim();
+      const role = document.getElementById('roleFilter').value;
+      const status = document.getElementById('statusFilter').value;
+      if (kw) params.set('keyword', kw);
+      if (role) params.set('role', role);
+      if (status) params.set('status', status);
+      const res = await LabReserve.api('/admin/user/list?' + params.toString());
+      if (res.code !== 0) { LabReserve.showAlert(res.msg); return; }
+      const rows = res.data.records || [];
+      document.getElementById('tbody').innerHTML = rows.length ? rows.map(u => `<tr>
+        <td>${u.id}</td><td>${LabReserve.escapeHtml(u.username)}</td><td>${LabReserve.escapeHtml(u.realName || '')}</td>
+        <td>${LabReserve.escapeHtml(u.phone || '')}</td>
+        <td>${u.role === 1 ? '<span class="badge bg-primary">管理员</span>' : '<span class="badge bg-info text-dark">学生</span>'}</td>
+        <td>${u.status === 1 ? '<span class="badge bg-success">启用</span>' : '<span class="badge bg-secondary">禁用</span>'}</td>
+        <td>${LabReserve.fmtDateTime(u.createTime)}</td>
+        <td>${u.role === 1
+          ? '<span class="text-muted small">不可操作</span>'
+          : `<button class="btn btn-sm btn-outline-${u.status === 1 ? 'danger' : 'success'} status-btn" data-id="${u.id}" data-status="${u.status}">${u.status === 1 ? '禁用' : '启用'}</button>`}</td>
+      </tr>`).join('') : '<tr><td colspan="8" class="text-center text-muted py-4">暂无数据</td></tr>';
+      document.querySelectorAll('.status-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const next = Number(btn.dataset.status) === 1 ? 0 : 1;
+        if (!confirm(`确定${next === 1 ? '启用' : '禁用'}该账号？禁用后其已登录会话在下次请求即被拦截。`)) return;
+        LabReserve.clearAlert();
+        const r = await LabReserve.api('/admin/user/status/' + btn.dataset.id, { method: 'POST', body: { status: next } });
+        LabReserve.showAlert(r.code === 0 ? '账号状态已更新' : `[${r.code}] ${r.msg}`, r.code === 0 ? 'success' : 'danger');
+        load(res.data.current);
+      }));
+      LabReserve.renderPager('pager', res.data, load);
+    }
+    document.getElementById('searchBtn').addEventListener('click', () => load(1));
+    load(1);
+  </script>
+</body>
+</html>

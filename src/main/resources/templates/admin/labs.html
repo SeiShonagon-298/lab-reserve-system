@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('实验室管理')}"></head>
+<body>
+  <nav th:replace="~{fragments/layout :: navbar('adminLabs')}"></nav>
+  <main class="container-fluid py-4" style="max-width: 1280px">
+    <h4 class="mb-3">实验室管理</h4>
+    <div id="globalAlert" class="alert d-none"></div>
+
+    <div class="card p-3 mb-3">
+      <form id="addForm" class="row g-2 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label small required">实验室名称</label>
+          <input type="text" id="labName" class="form-control form-control-sm" maxlength="64" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small required">位置</label>
+          <input type="text" id="location" class="form-control form-control-sm" maxlength="64" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small required">容量（人）</label>
+          <input type="number" id="capacity" class="form-control form-control-sm" min="1" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small">主要设备</label>
+          <input type="text" id="deviceInfo" class="form-control form-control-sm" maxlength="255">
+        </div>
+        <div class="col-md-2">
+          <button type="submit" class="btn btn-primary btn-sm w-100">新增实验室</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-body border-bottom d-flex flex-wrap gap-2 align-items-center">
+        <input type="text" id="keyword" class="form-control form-control-sm" style="width:220px" placeholder="搜索名称或位置">
+        <select id="statusFilter" class="form-select form-select-sm" style="width:130px">
+          <option value="">全部状态</option>
+          <option value="1">启用</option>
+          <option value="0">停用</option>
+        </select>
+        <div class="form-check ms-2">
+          <input class="form-check-input" type="checkbox" id="showDeleted">
+          <label class="form-check-label small" for="showDeleted">显示已删除</label>
+        </div>
+        <button id="searchBtn" class="btn btn-outline-primary btn-sm ms-auto">查询</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="table-light">
+            <tr><th>编号</th><th>名称</th><th>位置</th><th>容量</th><th>设备</th><th>状态</th><th>操作</th></tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="card-body"><div id="pager"></div></div>
+    </div>
+  </main>
+
+  <!-- 编辑弹窗 -->
+  <div class="modal fade" id="editModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">编辑实验室</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <input type="hidden" id="editId">
+          <div class="mb-2"><label class="form-label small required">实验室名称</label><input type="text" id="editName" class="form-control form-control-sm" maxlength="64"></div>
+          <div class="mb-2"><label class="form-label small required">位置</label><input type="text" id="editLocation" class="form-control form-control-sm" maxlength="64"></div>
+          <div class="mb-2"><label class="form-label small required">容量</label><input type="number" id="editCapacity" class="form-control form-control-sm" min="1"></div>
+          <div class="mb-2"><label class="form-label small">主要设备</label><input type="text" id="editDevice" class="form-control form-control-sm" maxlength="255"></div>
+          <div class="mb-2"><label class="form-label small">状态</label>
+            <select id="editStatus" class="form-select form-select-sm"><option value="1">启用</option><option value="0">停用</option></select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+          <button type="button" id="saveEditBtn" class="btn btn-primary btn-sm">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div th:replace="~{fragments/layout :: scripts}"></div>
+  <script>
+    let currentPage = 1;
+    const editModal = new bootstrap.Modal(document.getElementById('editModal'));
+
+    async function load(page) {
+      currentPage = page;
+      const kw = document.getElementById('keyword').value.trim();
+      const status = document.getElementById('statusFilter').value;
+      const showDeleted = document.getElementById('showDeleted').checked;
+      const url = `/lab/list?page=${page}&size=10&keyword=${encodeURIComponent(kw)}`
+        + (status ? `&status=${status}` : '') + (showDeleted ? '&showDeleted=true' : '');
+      const res = await LabReserve.api(url);
+      if (res.code !== 0) { LabReserve.showAlert(res.msg); return; }
+      const rows = res.data.records || [];
+      const tbody = document.getElementById('tbody');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">暂无数据</td></tr>';
+      } else {
+        tbody.innerHTML = rows.map(l => {
+          const deleted = l.deleted === 1;
+          const statusBadge = deleted ? '<span class="badge bg-dark">已删除</span>'
+            : (l.status === 1 ? '<span class="badge bg-success">启用</span>' : '<span class="badge bg-secondary">停用</span>');
+          const ops = deleted ? '<span class="text-muted small">历史记录，不可操作</span>' : `
+            <button class="btn btn-sm btn-outline-primary edit-btn" data-id="${l.id}">编辑</button>
+            <button class="btn btn-sm btn-outline-warning status-btn" data-id="${l.id}" data-status="${l.status}">
+              ${l.status === 1 ? '停用' : '启用'}</button>
+            <button class="btn btn-sm btn-outline-danger del-btn" data-id="${l.id}">删除</button>`;
+          return `<tr class="${deleted ? 'table-light text-muted' : ''}">
+            <td>${l.id}</td><td>${LabReserve.escapeHtml(l.labName)}</td><td>${LabReserve.escapeHtml(l.location)}</td>
+            <td>${l.capacity}</td><td>${LabReserve.escapeHtml(l.deviceInfo || '—')}</td>
+            <td>${statusBadge}</td><td class="text-nowrap">${ops}</td></tr>`;
+        }).join('');
+        bindOps(tbody);
+      }
+      LabReserve.renderPager('pager', res.data, load);
+    }
+
+    function bindOps(root) {
+      root.querySelectorAll('.edit-btn').forEach(btn => btn.addEventListener('click', () => openEdit(btn.dataset.id)));
+      root.querySelectorAll('.status-btn').forEach(btn => btn.addEventListener('click', () => toggleStatus(btn.dataset.id, Number(btn.dataset.status))));
+      root.querySelectorAll('.del-btn').forEach(btn => btn.addEventListener('click', () => doDelete(btn.dataset.id)));
+    }
+
+    function openEdit(id) {
+      const res = null;
+      LabReserve.api('/lab/' + id).then(r => {
+        if (r.code !== 0) { LabReserve.showAlert(r.msg); return; }
+        const l = r.data;
+        document.getElementById('editId').value = l.id;
+        document.getElementById('editName').value = l.labName;
+        document.getElementById('editLocation').value = l.location;
+        document.getElementById('editCapacity').value = l.capacity;
+        document.getElementById('editDevice').value = l.deviceInfo || '';
+        document.getElementById('editStatus').value = l.status;
+        editModal.show();
+      });
+    }
+
+    async function toggleStatus(id, currentStatus) {
+      LabReserve.clearAlert();
+      const next = currentStatus === 1 ? 0 : 1;
+      if (next === 0) {
+        const imp = await LabReserve.api('/admin/lab/impact/' + id);
+        if (imp.code !== 0) { LabReserve.showAlert(imp.msg); return; }
+        const affected = Number(imp.data.activeApprovedCount) + Number(imp.data.activePendingCount);
+        const msg = affected > 0
+          ? `停用后只影响新预约，仍有 ${imp.data.activeApprovedCount} 条已通过预约与 ${imp.data.activePendingCount} 条待审核预约，存量预约保留，现场需协调。确定停用？`
+          : '确定停用该实验室？停用后学生无法再提交新预约。';
+        if (!confirm(msg)) return;
+      } else if (!confirm('确定启用该实验室？')) return;
+      const res = await LabReserve.api(`/admin/lab/status/${id}`, { method: 'POST', body: { status: next } });
+      LabReserve.showAlert(res.code === 0 ? '状态已更新' : `[${res.code}] ${res.msg}`, res.code === 0 ? 'success' : 'danger');
+      load(currentPage);
+    }
+
+    async function doDelete(id) {
+      LabReserve.clearAlert();
+      if (!confirm('确定删除该实验室？存在有效预约时将被拒绝，建议改为停用。')) return;
+      const res = await LabReserve.api('/admin/lab/delete/' + id, { method: 'POST' });
+      if (res.code === 3007) LabReserve.showAlert(res.msg + '（请先停用）');
+      else if (res.code !== 0) LabReserve.showAlert(`[${res.code}] ${res.msg}`);
+      else { LabReserve.showAlert('删除成功，历史预约仍可在统计中追溯', 'success'); }
+      load(currentPage);
+    }
+
+    document.getElementById('addForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      LabReserve.clearAlert();
+      const body = {
+        labName: document.getElementById('labName').value.trim(),
+        location: document.getElementById('location').value.trim(),
+        capacity: Number(document.getElementById('capacity').value),
+        deviceInfo: document.getElementById('deviceInfo').value.trim(),
+        status: 1
+      };
+      if (!body.labName || !body.location || !body.capacity || body.capacity <= 0) {
+        LabReserve.showAlert('请完整填写名称、位置与正整数容量'); return;
+      }
+      const res = await LabReserve.api('/admin/lab/add', { method: 'POST', body });
+      if (res.code === 0) {
+        LabReserve.showAlert('新增成功', 'success');
+        e.target.reset();
+        load(1);
+      } else LabReserve.showAlert(`[${res.code}] ${res.msg}`);
+    });
+
+    document.getElementById('saveEditBtn').addEventListener('click', async function () {
+      LabReserve.clearAlert();
+      const body = {
+        id: Number(document.getElementById('editId').value),
+        labName: document.getElementById('editName').value.trim(),
+        location: document.getElementById('editLocation').value.trim(),
+        capacity: Number(document.getElementById('editCapacity').value),
+        deviceInfo: document.getElementById('editDevice').value.trim(),
+        status: Number(document.getElementById('editStatus').value)
+      };
+      const res = await LabReserve.api('/admin/lab/update', { method: 'POST', body });
+      if (res.code === 0) { editModal.hide(); LabReserve.showAlert('修改成功', 'success'); load(currentPage); }
+      else LabReserve.showAlert(`[${res.code}] ${res.msg}`);
+    });
+
+    document.getElementById('searchBtn').addEventListener('click', () => load(1));
+    document.getElementById('showDeleted').addEventListener('change', () => load(1));
+    load(1);
+  </script>
+</body>
+</html>

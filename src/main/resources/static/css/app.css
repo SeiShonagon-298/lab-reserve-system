@@ -1,0 +1,54 @@
+body {
+  background: #f5f7fa;
+  min-height: 100vh;
+}
+.navbar-brand {
+  font-weight: 700;
+  letter-spacing: .5px;
+}
+.card {
+  border: 1px solid #e7ecf2;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
+}
+.lab-card {
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.lab-card:hover:not(.lab-disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, .10);
+}
+.lab-disabled {
+  opacity: .6;
+  background: #f1f3f5;
+}
+.table td, .table th {
+  vertical-align: middle;
+}
+.required::after {
+  content: ' *';
+  color: #dc3545;
+}
+.slot-pill {
+  display: inline-block;
+  margin: 2px 4px 2px 0;
+  padding: 3px 9px;
+  border-radius: 12px;
+  font-size: .85rem;
+  background: #ffe5e5;
+  color: #a71d2a;
+  border: 1px solid #f5c2c7;
+}
+.stat-bar-track {
+  background: #e9eef5;
+  border-radius: 4px;
+  height: 14px;
+  overflow: hidden;
+}
+.stat-bar-fill {
+  background: linear-gradient(90deg, #0d6efd, #4c9be8);
+  height: 100%;
+}
+.auth-wrap {
+  max-width: 460px;
+  margin: 5vh auto;
+}

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('登录')}"></head>
+<body class="d-flex flex-column">
+  <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+  <main class="container auth-wrap">
+    <div class="card p-4">
+      <h3 class="text-center mb-4">账号登录</h3>
+      <div id="globalAlert" th:class="${errorMsg != null} ? 'alert alert-danger alert-dismissible fade show' : 'alert alert-danger d-none'"
+           th:text="${errorMsg}"></div>
+      <form id="loginForm" novalidate>
+        <div class="mb-3">
+          <label for="username" class="form-label required">登录账号</label>
+          <input type="text" class="form-control" id="username" name="username" placeholder="请输入账号" autocomplete="username" required>
+        </div>
+        <div class="mb-4">
+          <label for="password" class="form-label required">密码</label>
+          <input type="password" class="form-control" id="password" name="password" placeholder="请输入密码" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary w-100">登录</button>
+      </form>
+      <div class="text-center mt-3 small text-muted">
+        还没有学生账号？<a href="/register">立即注册</a>
+      </div>
+      <div class="mt-3 pt-3 border-top small text-muted">
+        管理员账号由系统初始化脚本写入（默认 admin / 123456，见 application.yml）；学生请自行注册。
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{fragments/layout :: scripts}"></div>
+  <script>
+    document.getElementById('loginForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      LabReserve.clearAlert();
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      if (!username || !password) { LabReserve.showAlert('请输入账号和密码'); return; }
+      const res = await LabReserve.api('/login', { method: 'POST', body: { username, password } });
+      if (res.code === 0) { location.href = '/'; }
+      else { LabReserve.showAlert(`[${res.code}] ${res.msg}`); }
+    });
+  </script>
+</body>
+</html>
